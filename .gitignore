@@ -1,0 +1,11 @@
+# Python cache
+__pycache__/
+*.pyc
+
+# Trained model (rebuild with: python train.py)
+model.pkl
+
+# Local tool and editor files
+.freebuff/
+.cloud-attachments/
+~$*

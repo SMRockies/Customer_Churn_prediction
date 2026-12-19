@@ -1,0 +1,71 @@
+Selected model: Random Forest | decision threshold: 0.41 (tuned on validation data)
+Test rows: 1409 | Churn rate in test: 0.265
+ROC-AUC (test): 0.837
+
+All-model test results (tuned threshold, per model):
+                     Accuracy  Precision  Recall     F1  ROC-AUC
+Logistic Regression     0.727      0.492   0.816  0.614    0.841
+Random Forest           0.735      0.500   0.818  0.621    0.837
+XGBoost                 0.721      0.485   0.829  0.612    0.841
+
+Top 10 features:
+Contract_Month-to-month           0.1294
+tenure                            0.1293
+TotalCharges                      0.1192
+MonthlyCharges                    0.0942
+Contract_Two year                 0.0524
+TechSupport_No                    0.0501
+OnlineSecurity_No                 0.0462
+InternetService_Fiber optic       0.0432
+PaymentMethod_Electronic check    0.0318
+Contract_One year                 0.0202
+
+High-risk profile: churn probability = 70.9% -> LEAVES (churn risk) (threshold 0.41)
+
+Low-risk profile: churn probability = 20.2% -> STAYS (threshold 0.41)
+
+Demo profile inputs:
+{
+  "high_risk": {
+    "gender": 1,
+    "SeniorCitizen": 0,
+    "Partner": 0,
+    "Dependents": 0,
+    "tenure": 2,
+    "PhoneService": 1,
+    "MultipleLines": "No",
+    "InternetService": "Fiber optic",
+    "OnlineSecurity": "No",
+    "OnlineBackup": "No",
+    "DeviceProtection": "No",
+    "TechSupport": "No",
+    "StreamingTV": "No",
+    "StreamingMovies": "No",
+    "Contract": "Month-to-month",
+    "PaperlessBilling": 1,
+    "PaymentMethod": "Electronic check",
+    "MonthlyCharges": 95.0,
+    "TotalCharges": 1397.475
+  },
+  "low_risk": {
+    "gender": 1,
+    "SeniorCitizen": 0,
+    "Partner": 0,
+    "Dependents": 0,
+    "tenure": 48,
+    "PhoneService": 1,
+    "MultipleLines": "No",
+    "InternetService": "Fiber optic",
+    "OnlineSecurity": "No",
+    "OnlineBackup": "No",
+    "DeviceProtection": "No",
+    "TechSupport": "Yes",
+    "StreamingTV": "No",
+    "StreamingMovies": "No",
+    "Contract": "Two year",
+    "PaperlessBilling": 1,
+    "PaymentMethod": "Electronic check",
+    "MonthlyCharges": 45.0,
+    "TotalCharges": 1397.475
+  }
+}
