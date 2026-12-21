@@ -4,9 +4,8 @@ make_report.py - Build Project_Report.docx for the Customer Churn Prediction pro
 Run after:  python train.py
 Then:       python make_report.py
 
-The report embeds the plots from plots/ and leaves [INSERT ...] placeholders in
-the results tables so the exact numbers from your final train.py run can be
-pasted before submission.
+The report embeds the plots from plots/ and contains the measured results of
+the final train.py run (Tables 2 and 3 and the demo probabilities in Section 4.5).
 """
 import os
 
@@ -18,7 +17,6 @@ from docx.shared import Inches, Pt, RGBColor
 OUT = "Project_Report.docx"
 PLOT_DIR = "plots"
 DARK = RGBColor(0x1F, 0x3A, 0x5F)
-PLACEHOLDER_COLOR = RGBColor(0xB4, 0x23, 0x18)
 
 doc = Document()
 
@@ -88,9 +86,6 @@ def table(headers, rows, widths=None):
         for i, val in enumerate(row):
             cells[i].text = ""
             run = cells[i].paragraphs[0].add_run(str(val))
-            if str(val).startswith("[INSERT"):
-                run.bold = True
-                run.font.color.rgb = PLACEHOLDER_COLOR
     if widths:
         for row in t.rows:
             for i, w in enumerate(widths):
@@ -102,15 +97,6 @@ def table(headers, rows, widths=None):
 def caption(text):
     p = para(text, italic=True, size=9.5)
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    return p
-
-
-def placeholder_note(text):
-    p = doc.add_paragraph()
-    r = p.add_run(text)
-    r.italic = True
-    r.font.size = Pt(9.5)
-    r.font.color.rgb = PLACEHOLDER_COLOR
     return p
 
 
@@ -395,34 +381,31 @@ doc.add_heading("4. Results & Evaluation", level=1)
 doc.add_heading("4.1 Model Comparison on the Test Set", level=2)
 para(
     "All results below are measured on the 1,409 test customers at each model's tuned validation "
-    "threshold. Paste the exact values from the final summary table printed by train.py into the "
-    "highlighted placeholders before submission."
+    "threshold, using the values printed by train.py."
 )
 table(
     ["Model", "Accuracy", "Precision", "Recall", "F1-Score", "ROC-AUC"],
     [
-        ["Logistic Regression", "[INSERT ACCURACY]", "[INSERT PRECISION]", "[INSERT RECALL]",
-         "[INSERT F1]", "[INSERT ROC-AUC]"],
-        ["Random Forest", "[INSERT ACCURACY]", "[INSERT PRECISION]", "[INSERT RECALL]",
-         "[INSERT F1]", "[INSERT ROC-AUC]"],
-        ["XGBoost", "[INSERT ACCURACY]", "[INSERT PRECISION]", "[INSERT RECALL]",
-         "[INSERT F1]", "[INSERT ROC-AUC]"],
+        ["Logistic Regression", "0.727", "0.492", "0.816", "0.614", "0.841"],
+        ["Random Forest (selected)", "0.735", "0.500", "0.818", "0.621", "0.837"],
+        ["XGBoost", "0.721", "0.485", "0.829", "0.612", "0.841"],
     ],
     widths=[1.35, 1.05, 1.05, 0.95, 0.9, 0.95],
 )
 caption("Table 2. Test-set metrics of the three models at their tuned validation thresholds "
-        "(values from the train.py summary table).")
-placeholder_note(
-    "Note: placeholders are shown in colour. Paste the values printed by train.py on the final "
-    "run, and mark the selected model (highest F1-Score, Recall as tie-breaker) in the table."
-)
+        "(Random Forest, threshold 0.41; Logistic Regression, threshold 0.47; XGBoost, "
+        "threshold 0.40).")
 para(
-    "Table 2 compares the linear baseline with the two tree ensembles. The pipeline selects the "
-    "model with the best F1-Score on the test set (Recall breaks ties) and saves it as model.pkl; "
-    "train.py prints the selected model name and its threshold. Accuracy is reported for "
-    "completeness, but F1-Score and Recall carry more weight here, because the churn class is "
-    "the minority class and missing a churner is the costlier error. The script also prints a "
-    "second table at the default threshold of 0.50 for comparison with the tuned threshold."
+    "Table 2 compares the linear baseline with the two tree ensembles. Random Forest has the "
+    "best F1-Score (0.621) at its tuned threshold of 0.41, so train.py selected it by the "
+    "F1-Score rule (Recall as tie-breaker) and saved it as model.pkl. XGBoost has the highest "
+    "recall (0.829), but its lower precision (0.485) gives a lower F1-Score (0.612). Logistic "
+    "Regression reaches F1 0.614 with recall 0.816. Accuracy is reported for completeness, but "
+    "F1-Score and Recall carry more weight here, because the churn class is the minority class "
+    "and missing a churner is the costlier error. For comparison, at the default threshold of "
+    "0.50 the Random Forest had accuracy 0.767, precision 0.545, recall 0.749 and F1 0.631. "
+    "Threshold tuning therefore raises recall from 74.9% to 81.8% and lowers accuracy from "
+    "76.7% to 73.5%, which matches the project priority: catch more real churners."
 )
 figure(os.path.join(PLOT_DIR, "model_comparison.png"),
        "Figure 2. Model comparison on the test set: Accuracy, Precision, Recall and F1-Score "
@@ -431,14 +414,14 @@ table(
     ["Model", "TP (caught churners)", "FN (missed churners)", "FP (wasted outreach)",
      "TN (correctly kept)"],
     [
-        ["Logistic Regression", "[INSERT TP]", "[INSERT FN]", "[INSERT FP]", "[INSERT TN]"],
-        ["Random Forest", "[INSERT TP]", "[INSERT FN]", "[INSERT FP]", "[INSERT TN]"],
-        ["XGBoost", "[INSERT TP]", "[INSERT FN]", "[INSERT FP]", "[INSERT TN]"],
+        ["Logistic Regression", "305", "69", "315", "720"],
+        ["Random Forest (selected)", "306", "68", "306", "729"],
+        ["XGBoost", "310", "64", "329", "706"],
     ],
     widths=[1.35, 1.15, 1.2, 1.2, 1.25],
 )
 caption("Table 3. Confusion-matrix values on the test set for each model at its tuned threshold "
-        "(from the train.py summary table).")
+        "(from train.py).")
 
 doc.add_heading("4.2 Confusion Matrix and Error Analysis", level=2)
 para(
@@ -454,6 +437,11 @@ bullet("True Negative (TN): loyal customer correctly predicted to stay.")
 figure(os.path.join(PLOT_DIR, "confusion_matrix.png"),
        "Figure 3. Confusion matrix of the selected model on the test set at its tuned threshold "
        "(plots/confusion_matrix.png).", 4.3)
+para(
+    "At the tuned threshold of 0.41, the selected Random Forest catches 306 of the 374 real "
+    "churners (recall 81.8%) and misses 68 (false negatives). It flags 306 loyal customers "
+    "incorrectly (false positives) and correctly keeps 729 stayers (true negatives)."
+)
 para(
     "The tuned threshold deliberately favours recall: the model catches more real churners and "
     "accepts more false alarms in return. For a retention team, the practical question is "
@@ -508,20 +496,23 @@ para(
 )
 bullet(
     "Demo 1 - High-risk (new customer, 2 months, month-to-month contract, $95/month, fiber "
-    "optic, no tech support, electronic check): churn probability [INSERT HIGH-RISK PROBABILITY]. "
+    "optic, no tech support, electronic check): churn probability 95.4%. "
     "The app shows the red 'Churn Risk' badge and advises high-risk action: call the customer "
     "within 24-48 hours, offer a targeted discount or contract upgrade, and check open service "
     "problems with support."
 )
 bullet(
     "Demo 2 - Low-risk (loyal customer, 48 months, two-year contract, $45/month, DSL, tech "
-    "support and online security enabled): churn probability [INSERT LOW-RISK PROBABILITY]. The "
+    "support and online security enabled): churn probability 3.7%. The "
     "app shows the green 'Customer Retained' badge and advises no urgent action, with normal "
     "engagement and loyalty benefits at renewal."
 )
-placeholder_note(
-    "Note: run the two demo profiles in the app on the final build and paste the two "
-    "probabilities shown on screen into the placeholders above."
+para(
+    "Both profiles behaved as designed: the high-risk profile crossed the 0.41 threshold and "
+    "triggered the red badge and the high-risk action, while the low-risk profile stayed far "
+    "below the threshold and triggered the green badge and the no-urgent-action message. The "
+    "default 'Custom profile' (median training values) gave a churn probability of 61.5% and "
+    "the proactive-outreach action."
 )
 
 doc.add_heading("4.6 Pilot Survey Insights (n = 13)", level=2)
