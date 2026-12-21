@@ -1,14 +1,33 @@
-Selected model: Random Forest | decision threshold: 0.41 (tuned on validation data)
-Test rows: 1409 | Churn rate in test: 0.265
-ROC-AUC (test): 0.837
+Customer Churn Prediction - measured results
+====================================================
+Dataset rows: 7,043 | Features: 19 | Churn rate: 26.5%
+Selected model: Random Forest | Decision threshold: 0.41 (tuned on validation data)
+Imbalance handling: class_weight
 
-All-model test results (tuned threshold, per model):
+Test-set results (tuned validation threshold):
+                     Threshold  Accuracy  Precision  Recall     F1  ROC-AUC     TP     FP    FN     TN
+Logistic Regression       0.47     0.727      0.492   0.816  0.614    0.841  305.0  315.0  69.0  720.0
+Random Forest             0.41     0.735      0.500   0.818  0.621    0.837  306.0  306.0  68.0  729.0
+XGBoost                   0.40     0.721      0.485   0.829  0.612    0.841  310.0  329.0  64.0  706.0
+
+Test-set results at default threshold 0.50:
                      Accuracy  Precision  Recall     F1  ROC-AUC
-Logistic Regression     0.727      0.492   0.816  0.614    0.841
-Random Forest           0.735      0.500   0.818  0.621    0.837
-XGBoost                 0.721      0.485   0.829  0.612    0.841
+Logistic Regression     0.738      0.504   0.783  0.614    0.841
+Random Forest           0.767      0.545   0.749  0.631    0.837
+XGBoost                 0.754      0.525   0.767  0.623    0.841
 
-Top 10 features:
+Validation-set threshold tuning:
+                     Threshold  Val Accuracy  Val Precision  Val Recall  Val F1
+Logistic Regression       0.47         0.743          0.509       0.809   0.625
+Random Forest             0.41         0.736          0.502       0.809   0.620
+XGBoost                   0.40         0.736          0.501       0.833   0.626
+
+Confusion-matrix values on the test set (TP / FP / FN / TN):
+  Logistic Regression: TP=305  FP=315  FN=69  TN=720
+  Random Forest: TP=306  FP=306  FN=68  TN=729
+  XGBoost: TP=310  FP=329  FN=64  TN=706
+
+Top 10 features of Random Forest:
 Contract_Month-to-month           0.1294
 tenure                            0.1293
 TotalCharges                      0.1192
@@ -20,52 +39,5 @@ InternetService_Fiber optic       0.0432
 PaymentMethod_Electronic check    0.0318
 Contract_One year                 0.0202
 
-High-risk profile: churn probability = 70.9% -> LEAVES (churn risk) (threshold 0.41)
-
-Low-risk profile: churn probability = 20.2% -> STAYS (threshold 0.41)
-
-Demo profile inputs:
-{
-  "high_risk": {
-    "gender": 1,
-    "SeniorCitizen": 0,
-    "Partner": 0,
-    "Dependents": 0,
-    "tenure": 2,
-    "PhoneService": 1,
-    "MultipleLines": "No",
-    "InternetService": "Fiber optic",
-    "OnlineSecurity": "No",
-    "OnlineBackup": "No",
-    "DeviceProtection": "No",
-    "TechSupport": "No",
-    "StreamingTV": "No",
-    "StreamingMovies": "No",
-    "Contract": "Month-to-month",
-    "PaperlessBilling": 1,
-    "PaymentMethod": "Electronic check",
-    "MonthlyCharges": 95.0,
-    "TotalCharges": 1397.475
-  },
-  "low_risk": {
-    "gender": 1,
-    "SeniorCitizen": 0,
-    "Partner": 0,
-    "Dependents": 0,
-    "tenure": 48,
-    "PhoneService": 1,
-    "MultipleLines": "No",
-    "InternetService": "Fiber optic",
-    "OnlineSecurity": "No",
-    "OnlineBackup": "No",
-    "DeviceProtection": "No",
-    "TechSupport": "Yes",
-    "StreamingTV": "No",
-    "StreamingMovies": "No",
-    "Contract": "Two year",
-    "PaperlessBilling": 1,
-    "PaymentMethod": "Electronic check",
-    "MonthlyCharges": 45.0,
-    "TotalCharges": 1397.475
-  }
-}
+Plots: plots/confusion_matrix.png, plots/feature_importance.png, plots/model_comparison.png, plots/roc_curve.png, plots/churn_distribution.png
+Primary pilot survey (n = 13) is kept separate from training; see pilot_survey_summary.py.

@@ -1,15 +1,25 @@
 """
-make_report.py - Build Project_Report.docx from the saved results and figures.
+make_report.py - Build Project_Report.docx for the Customer Churn Prediction project.
 
-Run after:  python train.py --data <csv>
-            python evaluate.py --data <csv>
+Run after:  python train.py
+Then:       python make_report.py
+
+The report embeds the plots from plots/ and leaves [INSERT ...] placeholders in
+the results tables so the exact numbers from your final train.py run can be
+pasted before submission.
 """
+import os
+
 from docx import Document
-from docx.shared import Inches, Pt, RGBColor
-from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.table import WD_TABLE_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Inches, Pt, RGBColor
 
 OUT = "Project_Report.docx"
+PLOT_DIR = "plots"
+DARK = RGBColor(0x1F, 0x3A, 0x5F)
+PLACEHOLDER_COLOR = RGBColor(0xB4, 0x23, 0x18)
+
 doc = Document()
 
 # Page and base style
@@ -28,7 +38,7 @@ for lvl, size in [(1, 16), (2, 13)]:
     h = doc.styles[f"Heading {lvl}"]
     h.font.name = "Calibri"
     h.font.size = Pt(size)
-    h.font.color.rgb = RGBColor(0x1F, 0x3A, 0x5F)
+    h.font.color.rgb = DARK
 
 
 def para(text, bold=False, italic=False, align=None, size=None):
@@ -52,6 +62,9 @@ def numbered(text):
 
 
 def figure(path, caption, width=5.8):
+    if not os.path.exists(path):
+        print(f"WARNING: missing figure {path} - run: python train.py")
+        return
     doc.add_picture(path, width=Inches(width))
     doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
     c = doc.add_paragraph()
@@ -61,7 +74,7 @@ def figure(path, caption, width=5.8):
     c.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
 
-def table(headers, rows, widths=None, bold_rows=()):
+def table(headers, rows, widths=None):
     t = doc.add_table(rows=1, cols=len(headers))
     t.style = "Table Grid"
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -70,13 +83,14 @@ def table(headers, rows, widths=None, bold_rows=()):
         cell.text = ""
         run = cell.paragraphs[0].add_run(h)
         run.bold = True
-    for ri, row in enumerate(rows):
+    for row in rows:
         cells = t.add_row().cells
         for i, val in enumerate(row):
             cells[i].text = ""
             run = cells[i].paragraphs[0].add_run(str(val))
-            if ri in bold_rows:
+            if str(val).startswith("[INSERT"):
                 run.bold = True
+                run.font.color.rgb = PLACEHOLDER_COLOR
     if widths:
         for row in t.rows:
             for i, w in enumerate(widths):
@@ -85,13 +99,28 @@ def table(headers, rows, widths=None, bold_rows=()):
     return t
 
 
+def caption(text):
+    p = para(text, italic=True, size=9.5)
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    return p
+
+
+def placeholder_note(text):
+    p = doc.add_paragraph()
+    r = p.add_run(text)
+    r.italic = True
+    r.font.size = Pt(9.5)
+    r.font.color.rgb = PLACEHOLDER_COLOR
+    return p
+
+
 # ------------------------------------------------------------------ TITLE
 title = doc.add_paragraph()
 title.alignment = WD_ALIGN_PARAGRAPH.CENTER
 r = title.add_run("Customer Churn Prediction")
 r.bold = True
 r.font.size = Pt(24)
-r.font.color.rgb = RGBColor(0x1F, 0x3A, 0x5F)
+r.font.color.rgb = DARK
 
 sub = doc.add_paragraph()
 sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -101,308 +130,479 @@ r.font.size = Pt(12)
 
 meta = doc.add_paragraph()
 meta.alignment = WD_ALIGN_PARAGRAPH.CENTER
-meta.add_run("Machine Learning Project Report  |  Random Forest, XGBoost and Streamlit  |  December 2026").font.size = Pt(10)
+meta.add_run(
+    "Machine Learning Project Report  |  Logistic Regression, Random Forest, "
+    "XGBoost and Streamlit  |  December 2026"
+).font.size = Pt(10)
 
 # ------------------------------------------------------------------ 1. PROBLEM
 doc.add_heading("1. Problem Statement", level=1)
 para(
-    "Telecom and subscription companies lose recurring revenue when customers cancel their service. "
-    "This loss is called churn. Acquiring a new customer costs about 5 to 7 times more than keeping an "
-    "existing one (Gallo, 2014), so every avoided cancellation protects revenue and lowers acquisition "
-    "pressure. Most companies study churn after the customer has already left, for example through exit "
-    "surveys. That is reactive. A useful retention system must identify risk before the customer leaves, "
-    "so that the retention team can act in time."
+    "Customer churn is the loss of paying customers who cancel or do not renew their service. "
+    "For telecom and subscription companies, churn removes recurring revenue, raises the cost of "
+    "replacing lost customers and reduces the return on marketing spend. Keeping an existing "
+    "customer costs about 5 to 7 times less than acquiring a new one (Gallo, 2014). Every "
+    "cancellation prevented therefore protects revenue directly."
 )
 para(
-    "This project predicts whether a customer is likely to leave. It is a supervised binary classification "
-    "problem. The target variable Churn has two values: 0 means the customer stays, and 1 means the customer "
-    "leaves. For each customer record, the model outputs a churn probability between 0 and 1. A probability "
-    "above a decision threshold (0.5 by default) gives the class prediction Leave; otherwise the prediction "
-    "is Stay."
+    "Most firms study churn after the customer has already left, for example through exit "
+    "surveys. This is a reactive approach: the company learns why customers left, but only after "
+    "the revenue is gone. A proactive approach uses the data already stored in billing and service "
+    "systems to estimate the risk that a customer will leave before the cancellation happens. The "
+    "retention team can then contact the customer in time with a targeted offer, a service check "
+    "or a contract upgrade."
 )
 para(
-    "The business cost of the two errors is not equal. A false negative (a real churner predicted to stay) "
-    "means a lost customer and lost revenue. A false positive (a loyal customer flagged as a risk) means "
-    "only the operational cost of an unnecessary retention offer. The project therefore aims for strong "
-    "recall (finding real churners), while keeping precision and the overall score (F1) reasonable."
+    "This project builds a complete proactive retention system: an end-to-end training pipeline "
+    "(train.py), a saved model artifact (model.pkl), four presentation plots and an interactive "
+    "Streamlit app (app.py) that scores a customer profile and gives a recommended retention "
+    "action. Churn prediction is a supervised binary classification problem: the target Churn is "
+    "0 when the customer stays and 1 when the customer leaves, and the model outputs a probability "
+    "between 0 and 1. A decision threshold converts this probability into a prediction. The two "
+    "errors do not have the same business cost: a false negative (a real churner predicted to "
+    "stay) means a lost customer and lost revenue, while a false positive (a loyal customer "
+    "flagged as a risk) costs only an unnecessary retention offer. The system therefore aims for "
+    "high recall (it finds most real churners) while keeping precision and F1 reasonable."
 )
 
-# ------------------------------------------------------------------ 2. RESEARCH
-doc.add_heading("2. Research Review and Practical Applications", level=1)
+# ------------------------------------------------------------------ 2. LITERATURE
+doc.add_heading("2. Literature Review & Practical Applications", level=1)
 
-doc.add_heading("2.1 What the research literature says", level=2)
-bullet(
-    "Barsotti et al. (2024) reviewed a decade of telecom churn prediction studies. They report that classic "
-    "machine learning models, especially tree ensembles such as Random Forest and gradient boosting, remain "
-    "strong on tabular customer data. They also stress that evaluation should reflect business value, not "
-    "only statistical fit."
-)
-bullet(
-    "Geiler, Affeldt and Nadif (2022) surveyed machine learning methods for churn prediction across public "
-    "datasets. They found no single best algorithm. Data preprocessing, sampling of the minority class and "
-    "the choice of evaluation metric have a large effect on the result."
-)
-bullet(
-    "Verbeke et al. (2012) studied churn in eleven real telecom datasets with a profit-driven measure. They "
-    "found that a small number of variables is enough to predict churn well, and that oversampling generally "
-    "does not improve performance much. This supports a compact feature set and cost-sensitive learning."
-)
-bullet(
-    "Sikri et al. (2024, Scientific Reports) showed on telecom data that ensemble models (Gradient Boosting "
-    "and XGBoost) perform better than single models, and that balancing the classes improves churn detection."
-)
-bullet(
-    "Suguna et al. (2025, Scientific Reports) combined SMOTE with ensemble classifiers on imbalanced churn "
-    "data. Balanced data improved performance, and ensemble models gave the best F1 scores."
-)
-bullet(
-    "Sana et al. (2022, PLOS ONE) showed that data transformation and feature selection improve AUC and "
-    "F-measure of telecom churn models."
-)
-bullet(
-    "Ascarza et al. (2018) argue that retention management needs more than a prediction score. Companies "
-    "must also measure whether the retention action changes customer behaviour and creates profit."
-)
-bullet(
-    "Method papers used in the solution: Random Forest (Breiman, 2001), XGBoost (Chen and Guestrin, 2016), "
-    "SMOTE (Chawla et al., 2002), SHAP (Lundberg and Lee, 2017) and Optuna (Akiba et al., 2019)."
-)
-
-doc.add_heading("2.2 Practical applications and how the approach is implemented", level=2)
+doc.add_heading("2.1 Tree ensembles vs linear baselines on tabular data", level=2)
 para(
-    "Churn prediction is used in telecom (proactive retention offers and contract upgrades), in SaaS "
-    "(flagging accounts at risk before renewal), in banking (customer retention and service recovery) and in "
-    "subscription services such as streaming and insurance. In practice, a model score is combined with a "
-    "retention workflow: high-risk customers go to a retention team, get a targeted offer or a service "
-    "check, and the outcome is recorded. A field experiment in a B2B wholesale setting showed that "
-    "contacting customers with the highest predicted churn probability reduced churn significantly "
-    "compared with random targeting (Ascarza et al., 2018; Verbeke et al., 2012)."
+    "Customer churn data is tabular: a mix of numeric fields (tenure, monthly charges) and "
+    "categorical fields (contract type, payment method, add-on services). On this type of data, "
+    "the literature compares linear baselines with tree ensembles. Logistic Regression is the "
+    "standard transparent baseline. It is fast and easy to interpret, but needs encoded and "
+    "scaled inputs, and it can model only a linear decision boundary unless features are added "
+    "by hand."
 )
-para("We translated these findings and the project brief into these implementation choices:")
+para(
+    "Tree-based models handle non-linear effects and interactions directly. A Random Forest "
+    "(Breiman, 2001) trains many decision trees on bootstrap samples and averages them, which "
+    "reduces variance and overfitting, and it provides impurity-based feature importances. "
+    "XGBoost (Chen and Guestrin, 2016) is a gradient-boosted ensemble: each new tree corrects the "
+    "errors of earlier trees, which usually gives high accuracy on structured data. Recent "
+    "surveys show that this family of ensemble models is consistently strong for churn "
+    "prediction: Barsotti et al. (2024) reviewed ten years of telecom churn studies and found "
+    "tree ensembles to be the leading classic approach, while stressing that evaluation should "
+    "reflect business value; Geiler, Affeldt and Nadif (2022) surveyed machine learning methods "
+    "across public churn datasets and found no single best algorithm, because preprocessing, "
+    "imbalance handling and metric choice strongly affect the outcome."
+)
+para(
+    "Class imbalance is central in churn work, because churners are a minority class. Accuracy "
+    "alone is misleading on imbalanced data: a model that predicts that every customer stays can "
+    "show high accuracy while catching no churners at all. The literature therefore reports "
+    "precision, recall, the F1-score and the ROC curve. Class weighting and resampling such as "
+    "SMOTE (Chawla et al., 2002) are the common remedies, with reported gains in F1-score for "
+    "balanced ensembles (Sikri et al., 2024; Suguna et al., 2025). Verbeke et al. (2012) added a "
+    "profit-driven evaluation on eleven telecom datasets and found that a small set of variables "
+    "can predict churn well, and that oversampling often adds little over cost-sensitive "
+    "learning. Sana et al. (2022) showed that data transformation and feature selection improve "
+    "AUC and F-measure. Ascarza et al. (2018) note that a churn score alone is not enough: "
+    "retention management must also measure whether the retention action changes behaviour and "
+    "creates profit."
+)
+
+doc.add_heading("2.2 Practical applications", level=2)
+para(
+    "In telecom, churn models feed proactive retention campaigns: high-risk customers receive a "
+    "targeted discount, a free support check or a contract upgrade before they cancel. In "
+    "SaaS (software as a service), the same logic flags accounts at risk before renewal and "
+    "triggers a customer-success contact. In banking and financial services, churn scores "
+    "support service recovery, product offers and retention pricing for customers who show "
+    "reduced engagement. The common workflow is: score every customer, assign a risk band, "
+    "route each band to an action, and record the outcome. Field evidence in a business-to-business "
+    "setting showed that contacting the customers with the highest predicted churn risk reduced "
+    "churn more than random targeting (Ascarza et al., 2018)."
+)
+para(
+    "This project translates those findings into these implementation choices:"
+)
 numbered(
-    "Use tabular customer account data: tenure, contract type, monthly and total charges, internet and "
+    "Use tabular account data from the IBM Telco dataset: contract, tenure, charges, internet and "
     "add-on services, payment method and billing."
 )
 numbered(
-    "Compare a transparent linear baseline (Logistic Regression) with two tree ensembles: Random Forest "
-    "(bagging) and XGBoost (boosting). This follows the survey findings that ensembles are strong on "
-    "tabular churn data."
+    "Compare a transparent linear baseline (Logistic Regression) with two tree ensembles: Random "
+    "Forest and XGBoost."
 )
 numbered(
-    "Build all preprocessing inside one scikit-learn pipeline (median imputation, standard scaling, one-hot "
-    "encoding) so that training and prediction apply exactly the same transformations."
+    "Put all preprocessing (median imputation, scaling, one-hot encoding) inside one "
+    "scikit-learn pipeline, so that training and the web app apply exactly the same steps."
 )
 numbered(
-    "Use a stratified 80/20 train-test split. Handle class imbalance with class weights by default and "
-    "offer SMOTE as an option (--imbalance smote), since the literature reports value in both approaches."
+    "Handle class imbalance with class weights (class_weight='balanced' for Logistic Regression "
+    "and Random Forest, scale_pos_weight for XGBoost), with SMOTE available as an option."
 )
 numbered(
-    "Evaluate with accuracy, precision, recall, F1-score and ROC-AUC, plus the confusion matrix. Report the "
-    "real outputs of the trained model instead of expected values."
+    "Evaluate on a stratified 80/20 train-test split with Accuracy, Precision, Recall, F1-Score, "
+    "ROC-AUC and the confusion matrix, and select the model by F1-Score with Recall as the "
+    "tie-breaker."
 )
 numbered(
-    "Separate training (train.py, model.pkl) from the user interface (app.py, Streamlit) so that "
-    "non-technical users can test customer profiles."
+    "Separate model training (train.py, model.pkl) from the user interface (app.py) so a "
+    "non-technical user can test customer profiles instantly."
 )
 
 # ------------------------------------------------------------------ 3. APPROACH
 doc.add_heading("3. Solution Approach", level=1)
 
-doc.add_heading("3.1 Dataset and target variable", level=2)
+doc.add_heading("3.1 Dataset & Features", level=2)
 para(
-    "The project uses the public IBM Telco Customer Churn dataset (WA_Fn-UseC_-Telco-Customer-Churn.csv). "
-    "It has 7,043 customer rows and 21 columns. The target Churn is Yes/No and is mapped to 1/0. The data is "
-    "imbalanced: 5,174 customers stay (73.5%) and 1,869 leave (26.5%) (Figure 1). This imbalance is why "
-    "accuracy alone is not enough."
+    "The main dataset is the public IBM Telco Customer Churn dataset "
+    "(WA_Fn-UseC_-Telco-Customer-Churn.csv). It has 7,043 customer rows and 21 columns. The "
+    "target Churn is Yes/No and is mapped to 1/0. The classes are imbalanced: 5,174 customers "
+    "stay (73.5%) and 1,869 leave (26.5%) (Figure 1). This imbalance is why accuracy alone is "
+    "not enough to judge a churn model."
 )
-figure("figures/churn_distribution.png", "Figure 1. Class distribution of the Telco churn dataset.", 4.8)
+figure(os.path.join(PLOT_DIR, "churn_distribution.png"),
+       "Figure 1. Class distribution of the IBM Telco churn dataset (n = 7,043).", 4.8)
 para(
-    "Data quality: customerID is an identifier and is removed. TotalCharges has 11 blank values in the raw "
-    "file; these are converted to numeric and imputed with the median. After cleaning, 19 features remain. "
-    "Note: the presentation shows a support-calls field. The Telco dataset has no support-calls column, so "
-    "the demo uses only the fields that exist in the data."
+    "After removing the identifier customerID, 19 features remain. They fall into four groups:"
 )
-
-doc.add_heading("3.2 Data preprocessing pipeline", level=2)
-bullet("Clean: remove customerID, parse TotalCharges to numbers, drop rows without a valid target.")
-bullet("Encode: map Yes/No and Female/Male fields to 0/1; one-hot encode multi-class fields "
-       "(Contract, InternetService, PaymentMethod, add-on services).")
-bullet("Scale: median imputation and standardization (StandardScaler) for numeric fields. Tree models do "
-       "not need scaling, but the pipeline includes it for the Logistic Regression baseline.")
-bullet("Split: stratified 80% training set (5,634 rows) and 20% test set (1,409 rows), random state 42, so "
-       "both sets keep the 26.5% churn rate.")
-bullet("All steps are wrapped in a scikit-learn Pipeline inside model.pkl, so the Streamlit app re-applies "
-       "the same transformations at prediction time.")
-
-doc.add_heading("3.3 Handling class imbalance", level=2)
-para(
-    "The default strategy is class weighting: class_weight='balanced' for Logistic Regression and Random "
-    "Forest, and scale_pos_weight (ratio of non-churners to churners) for XGBoost. The training script also "
-    "supports SMOTE through --imbalance smote, which uses imbalanced-learn to create synthetic churn "
-    "examples inside the pipeline, and --imbalance none for comparison. The default class-weight setting was "
-    "used for the results in this report."
+bullet(
+    "Customer profile: gender, SeniorCitizen, Partner, Dependents."
 )
-
-doc.add_heading("3.4 Model selection, threshold tuning and training", level=2)
-bullet("Logistic Regression: a fast, interpretable linear baseline (max_iter=1000, balanced class weights).")
-bullet("Random Forest: 300 bagged decision trees, min_samples_leaf=3, balanced class weights. Bagging "
-       "reduces variance and overfitting (Breiman, 2001).")
-bullet("XGBoost: 300 boosted trees, max_depth=4, learning_rate=0.05, subsample=0.8, colsample_bytree=0.8, "
-       "scale_pos_weight. Each tree corrects the errors of earlier trees (Chen and Guestrin, 2016).")
+bullet(
+    "Account: tenure (months), Contract (month-to-month, one year, two year), PaperlessBilling, "
+    "PaymentMethod."
+)
+bullet(
+    "Services and support: PhoneService, MultipleLines, InternetService, OnlineSecurity, "
+    "OnlineBackup, DeviceProtection, TechSupport, StreamingTV, StreamingMovies."
+)
+bullet(
+    "Charges: MonthlyCharges and TotalCharges."
+)
 para(
-    "The training data is split again into a fit set (4,507 rows) and a validation set (1,127 rows), both "
-    "stratified. Each model is first trained on the fit set. The decision threshold is then tuned on the "
-    "validation set with this rule: choose the threshold that gives the highest recall while precision "
-    "stays at 0.50 or more. This raises recall (the share of real churners caught) without allowing too "
-    "many false alarms. The tuned thresholds are 0.47 for Logistic Regression, 0.41 for Random Forest and "
-    "0.40 for XGBoost. Each model is then refitted on the full training set with its threshold fixed. On "
-    "the test set, the model with the best F1-score at its tuned threshold is saved with its schema "
-    "metadata and the tuned threshold into model.pkl. The Streamlit app uses this threshold as its default."
+    "Data quality checks found 11 blank TotalCharges values (new customers with zero tenure) and "
+    "no missing values in other columns. The Telco dataset has no support-call count column, so "
+    "support-related details are represented by the available service fields (TechSupport, "
+    "OnlineSecurity and DeviceProtection)."
+)
+para(
+    "Primary pilot survey: a short Google Form survey with only 13 responses (n = 13) was also "
+    "collected to add customer-mindset context. Nine responders (69.2%) said they were not "
+    "thinking of leaving their provider in the next 6 months, four (30.8%) were not sure, and "
+    "none (0) said yes. The open answers pointed to three qualitative drivers: poor service, "
+    "better offers and high price. The survey is exploratory only and is kept strictly separate "
+    "from model training: train.py does not read it, and its rows are not in model.pkl. It is "
+    "discussed in Section 4.6."
 )
 
-doc.add_heading("3.5 System architecture", level=2)
-bullet("train.py: loads and cleans the CSV, trains the three models, prints test metrics and the confusion "
-       "matrix plot, and saves the best pipeline with column defaults and ranges to model.pkl.")
-bullet("model.pkl: the serialized fitted pipeline plus metadata (feature columns, category options, "
-       "numeric ranges, metrics). Inference loads this file, so no retraining is needed.")
-bullet("app.py: Streamlit web interface. It shows key input fields, fills other fields with training "
-       "defaults inside an expander, offers two demo presets and a decision-threshold slider, and displays "
-       "the churn probability, stay probability, predicted class and a risk message.")
-bullet("evaluate.py: loads model.pkl, rebuilds the same test split, and generates the plots, metrics and "
-       "demo-profile probabilities used in this report.")
+doc.add_heading("3.2 Data Preprocessing & Feature Engineering", level=2)
+para("All preparation steps are automatic and reproducible:")
+bullet(
+    "Clean: remove customerID; convert TotalCharges to numeric (blank strings become missing "
+    "values); map Churn Yes/No to 1/0; drop rows with no valid target."
+)
+bullet(
+    "Encode: map binary Yes/No fields and Female/Male to 0/1; one-hot encode the multi-class "
+    "fields (Contract, InternetService, PaymentMethod and the add-on services) with "
+    "OneHotEncoder(handle_unknown='ignore')."
+)
+bullet(
+    "Impute and scale: numeric fields pass through median imputation (SimpleImputer with "
+    "strategy='median') and StandardScaler. Scaling is needed for Logistic Regression; the tree "
+    "models are scale-invariant, but they use the same pipeline for consistency."
+)
+bullet(
+    "Wrap: all preprocessing and the classifier live in one scikit-learn Pipeline, so model.pkl "
+    "contains the complete preprocessing plus model and the app applies the same transformations "
+    "at prediction time."
+)
+bullet(
+    "Split: stratified 80/20 train-test split (5,634 training rows, 1,409 test rows, random "
+    "state 42), so both sets keep the 26.5% churn rate. From the training set, a further "
+    "stratified 20% slice (1,127 rows) is used as validation data only for tuning the decision "
+    "threshold; models are refitted on all 5,634 training rows afterwards."
+)
+para(
+    "Class imbalance is handled with class weights: class_weight='balanced' for Logistic "
+    "Regression and Random Forest, and scale_pos_weight (the ratio of stayers to churners) for "
+    "XGBoost. SMOTE oversampling is available with --imbalance smote, and --imbalance none turns "
+    "weighting off for comparison. The default class-weight setting is used for the reported "
+    "results."
+)
+para(
+    "Threshold tuning: for each model, the threshold is chosen on the validation slice with this "
+    "rule: highest recall while precision stays at 0.50 or more (if no threshold meets the "
+    "precision floor, the best F2 score is used, which weights recall more than precision). Each "
+    "model is then refitted on the full training set with its tuned threshold fixed. This raises "
+    "recall (more real churners caught) at the cost of more false alarms, which matches the "
+    "business priority. The tuned thresholds and the test metrics at both the tuned threshold "
+    "and the default 0.50 are printed by train.py."
+)
 
-doc.add_heading("3.6 Evaluation metrics", level=2)
-bullet("Accuracy: share of all predictions that are correct. It can look high on imbalanced data even when "
-       "the model misses most churners.")
-bullet("Precision: of the customers flagged as churn, the share that actually churn = TP / (TP + FP).")
-bullet("Recall: of all customers that actually churn, the share that the model catches = TP / (TP + FN). "
-       "This is the main business priority.")
-bullet("F1-score (the combined precision-recall score, also written CF1): the harmonic mean of precision "
-       "and recall = 2 x (Precision x Recall) / (Precision + Recall). It is high only when both are good.")
-bullet("ROC-AUC: how well the model ranks churners above non-churners across all thresholds (0.5 = random, "
-       "1.0 = perfect).")
-bullet("Confusion matrix: True Positive (predicted churn, actually churned), True Negative (predicted stay, "
-       "actually stayed), False Positive (predicted churn, actually stayed), False Negative (predicted stay, "
-       "actually churned).")
+doc.add_heading("3.3 Model Selection & System Architecture", level=2)
+para("Three models are trained and compared (Table 1).")
+table(
+    ["Model", "Type", "Key settings"],
+    [
+        ["Logistic Regression", "Linear baseline",
+         "max_iter=1000, class_weight='balanced'"],
+        ["Random Forest", "Bagging ensemble (300 trees)",
+         "min_samples_leaf=3, class_weight='balanced', random_state=42"],
+        ["XGBoost", "Gradient-boosted ensemble (300 trees)",
+         "max_depth=4, learning_rate=0.05, subsample=0.8, colsample_bytree=0.8, "
+         "scale_pos_weight, eval_metric='logloss', random_state=42"],
+    ],
+    widths=[1.25, 1.75, 3.65],
+)
+caption("Table 1. Models compared in train.py.")
+para(
+    "Model selection rule: every model is scored on the 1,409-customer test set with Accuracy, "
+    "Precision, Recall, F1-Score, ROC-AUC and the confusion-matrix values. train.py selects the "
+    "model with the highest test F1-Score, using Recall as the tie-breaker, and saves that full "
+    "pipeline with joblib as model.pkl. The file also stores metadata used by the app: feature "
+    "columns, category options, numeric ranges, training defaults, the tuned threshold and the "
+    "metrics table."
+)
+para("System architecture and data flow:")
+bullet(
+    "train.py: loads and cleans the CSV (it stops with a download command if the file is "
+    "missing), builds the preprocessing pipeline, splits the data, trains the three models, "
+    "tunes and applies the thresholds, prints the summary table, and automatically writes "
+    "plots/confusion_matrix.png, plots/feature_importance.png, plots/model_comparison.png, "
+    "plots/roc_curve.png (plus plots/churn_distribution.png)."
+)
+bullet(
+    "model.pkl: the serialized best pipeline plus metadata. Inference only loads this file, so "
+    "no retraining is needed and the app starts instantly."
+)
+bullet(
+    "app.py: Streamlit web app. It loads model.pkl, shows clean input widgets (contract type, "
+    "tenure, monthly and total charges, internet/phone services, support-related fields, payment "
+    "method, paperless billing, customer details), two ready-to-test demo profiles in the "
+    "sidebar, a decision-threshold slider, and the prediction: a 'Churn Risk' or 'Customer "
+    "Retained' badge, the exact probability percentage and a brief recommended retention action."
+)
+bullet(
+    "evaluate.py: optional helper that refreshes results.txt from model.pkl for copying numbers "
+    "into this report."
+)
+bullet(
+    "pilot_survey_summary.py: optional helper that summarises the 13-response primary Google "
+    "Form survey and prints transparent wording. It is separate from training and is never read "
+    "by train.py."
+)
 
 # ------------------------------------------------------------------ 4. RESULTS
-doc.add_heading("4. Results", level=1)
+doc.add_heading("4. Results & Evaluation", level=1)
 
-doc.add_heading("4.1 Model comparison on the test set", level=2)
+doc.add_heading("4.1 Model Comparison on the Test Set", level=2)
 para(
-    "Table 1 and Figure 2 show the measured results on the 1,409 test customers at each model's threshold, "
-    "tuned on the validation set."
+    "All results below are measured on the 1,409 test customers at each model's tuned validation "
+    "threshold. Paste the exact values from the final summary table printed by train.py into the "
+    "highlighted placeholders before submission."
 )
 table(
-    ["Model", "Threshold", "Accuracy", "Precision", "Recall", "F1-score", "ROC-AUC"],
+    ["Model", "Accuracy", "Precision", "Recall", "F1-Score", "ROC-AUC"],
     [
-        ["Logistic Regression", "0.47", "0.727", "0.492", "0.816", "0.614", "0.841"],
-        ["Random Forest (selected)", "0.41", "0.735", "0.500", "0.818", "0.621", "0.837"],
-        ["XGBoost", "0.40", "0.721", "0.485", "0.829", "0.612", "0.841"],
+        ["Logistic Regression", "[INSERT ACCURACY]", "[INSERT PRECISION]", "[INSERT RECALL]",
+         "[INSERT F1]", "[INSERT ROC-AUC]"],
+        ["Random Forest", "[INSERT ACCURACY]", "[INSERT PRECISION]", "[INSERT RECALL]",
+         "[INSERT F1]", "[INSERT ROC-AUC]"],
+        ["XGBoost", "[INSERT ACCURACY]", "[INSERT PRECISION]", "[INSERT RECALL]",
+         "[INSERT F1]", "[INSERT ROC-AUC]"],
     ],
-    widths=[1.55, 0.72, 0.75, 0.78, 0.72, 0.75, 0.75],
-    bold_rows=(1,),
+    widths=[1.35, 1.05, 1.05, 0.95, 0.9, 0.95],
 )
-para("Table 1. Test-set metrics of the three models at their tuned thresholds.", italic=True, size=9.5).alignment = WD_ALIGN_PARAGRAPH.CENTER
-figure("figures/model_comparison.png", "Figure 2. Model comparison at the tuned thresholds: accuracy, precision, recall, F1 and ROC-AUC.", 5.9)
+caption("Table 2. Test-set metrics of the three models at their tuned validation thresholds "
+        "(values from the train.py summary table).")
+placeholder_note(
+    "Note: placeholders are shown in colour. Paste the values printed by train.py on the final "
+    "run, and mark the selected model (highest F1-Score, Recall as tie-breaker) in the table."
+)
 para(
-    "Random Forest has the best F1-score (0.621) at its tuned threshold of 0.41, so it was selected and saved "
-    "with threshold 0.41 as model.pkl. XGBoost has the highest recall (0.829) but lower precision (0.485) and "
-    "F1 (0.612). Logistic Regression reaches F1 0.614 with recall 0.816. For comparison, at the default "
-    "threshold of 0.5 the Random Forest had accuracy 0.767, precision 0.545, recall 0.749 and F1 0.631. "
-    "Threshold tuning therefore raises recall from 74.9% to 81.8% and lowers accuracy from 76.7% to 73.5%, "
-    "which matches the project priority: catch more real churners."
+    "Table 2 compares the linear baseline with the two tree ensembles. The pipeline selects the "
+    "model with the best F1-Score on the test set (Recall breaks ties) and saves it as model.pkl; "
+    "train.py prints the selected model name and its threshold. Accuracy is reported for "
+    "completeness, but F1-Score and Recall carry more weight here, because the churn class is "
+    "the minority class and missing a churner is the costlier error. The script also prints a "
+    "second table at the default threshold of 0.50 for comparison with the tuned threshold."
+)
+figure(os.path.join(PLOT_DIR, "model_comparison.png"),
+       "Figure 2. Model comparison on the test set: Accuracy, Precision, Recall and F1-Score "
+       "for all three models (plots/model_comparison.png).", 5.9)
+table(
+    ["Model", "TP (caught churners)", "FN (missed churners)", "FP (wasted outreach)",
+     "TN (correctly kept)"],
+    [
+        ["Logistic Regression", "[INSERT TP]", "[INSERT FN]", "[INSERT FP]", "[INSERT TN]"],
+        ["Random Forest", "[INSERT TP]", "[INSERT FN]", "[INSERT FP]", "[INSERT TN]"],
+        ["XGBoost", "[INSERT TP]", "[INSERT FN]", "[INSERT FP]", "[INSERT TN]"],
+    ],
+    widths=[1.35, 1.15, 1.2, 1.2, 1.25],
+)
+caption("Table 3. Confusion-matrix values on the test set for each model at its tuned threshold "
+        "(from the train.py summary table).")
+
+doc.add_heading("4.2 Confusion Matrix and Error Analysis", level=2)
+para(
+    "Figure 3 shows the confusion matrix of the selected model on the test set. The business "
+    "meaning of each cell is:"
+)
+bullet("True Positive (TP): customer actually left and the model flagged Churn Risk.")
+bullet("False Negative (FN): customer actually left but the model predicted to stay - a lost "
+       "customer and lost revenue.")
+bullet("False Positive (FP): loyal customer flagged as Churn Risk - the cost of an unnecessary "
+       "retention offer.")
+bullet("True Negative (TN): loyal customer correctly predicted to stay.")
+figure(os.path.join(PLOT_DIR, "confusion_matrix.png"),
+       "Figure 3. Confusion matrix of the selected model on the test set at its tuned threshold "
+       "(plots/confusion_matrix.png).", 4.3)
+para(
+    "The tuned threshold deliberately favours recall: the model catches more real churners and "
+    "accepts more false alarms in return. For a retention team, the practical question is "
+    "whether the extra retained customers are worth the extra outreach cost. Because the "
+    "offered retention action is cheap compared with lost lifetime revenue, this trade-off "
+    "matches the proactive-retention goal of the project. The threshold slider in the app lets "
+    "the user test a stricter or looser setting without retraining."
 )
 
-doc.add_heading("4.2 Selected model: Random Forest", level=2)
+doc.add_heading("4.3 Feature Importance", level=2)
 para(
-    "On the test set, at the tuned threshold of 0.41, the Random Forest reaches Accuracy = 0.735, "
-    "Precision = 0.500, Recall = 0.818, F1-score (CF1) = 0.621 and ROC-AUC = 0.837. The confusion matrix is "
-    "shown in Figure 3."
+    "Figure 4 shows the 15 most important features of the selected tree-based model, measured by "
+    "how much each encoded feature reduces impurity across all trees. In this build the "
+    "strongest signals are contract type (month-to-month versus one-year and two-year), tenure, "
+    "TotalCharges and MonthlyCharges, followed by service and support fields such as TechSupport, "
+    "OnlineSecurity, InternetService (fiber optic) and PaymentMethod (electronic check). This "
+    "matches the literature and the project brief: short-tenure, month-to-month customers on "
+    "high charges without support are the main churn indicators. These are associations learned "
+    "from historical data, not proof of cause and effect."
 )
-figure("confusion_matrix.png", "Figure 3. Confusion matrix of the selected Random Forest on the test set (threshold 0.41).", 4.4)
-para(
-    "Out of 374 actual churners, the model catches 306 (recall 81.8%) and misses 68 (false negatives). It "
-    "flags 306 loyal customers incorrectly (false positives), and it correctly keeps 729 stayers. In "
-    "business terms, more than four out of five customers who will leave receive a retention signal in "
-    "time. The cost is that 306 of the 612 flagged customers (50%) would receive an unnecessary retention "
-    "offer. At the earlier threshold of 0.5 the model caught 280 churners and missed 94, so tuning the "
-    "threshold found 26 more churners at the cost of 72 more false alarms. Given the much higher cost of a "
-    "lost customer, this trade-off matches the business priority, and the threshold can be changed with "
-    "the slider in the app."
-)
-figure("figures/roc_curve.png", "Figure 4. ROC curve of the selected Random Forest (AUC = 0.837).", 4.3)
+figure(os.path.join(PLOT_DIR, "feature_importance.png"),
+       "Figure 4. Top 15 feature importances of the selected model "
+       "(plots/feature_importance.png).", 5.4)
 
-doc.add_heading("4.3 Which features drive the predictions", level=2)
+doc.add_heading("4.4 ROC Curve and Ranking Quality", level=2)
 para(
-    "Figure 5 shows the 15 most important features of the Random Forest, measured by how much each feature "
-    "reduces impurity across all trees."
+    "The ROC curve (receiver operating characteristic) plots the true positive rate (recall) "
+    "against the false positive rate at every possible threshold. The area under the curve (AUC) "
+    "measures how well the model ranks churners above non-churners: 0.5 is random guessing and "
+    "1.0 is perfect. Figure 5 shows the ROC curves of all three models on the test set with "
+    "their AUC values. The tuned threshold and the AUC answer different questions: AUC measures "
+    "ranking quality across all thresholds, while the confusion matrix and the F1-Score measure "
+    "the single operating point chosen for the business (catch churners without too many false "
+    "alarms)."
 )
-figure("figures/feature_importance.png", "Figure 5. Top 15 feature importances of the Random Forest.", 5.4)
+figure(os.path.join(PLOT_DIR, "roc_curve.png"),
+       "Figure 5. ROC curves and AUC of the three models on the test set "
+       "(plots/roc_curve.png).", 4.6)
+
+doc.add_heading("4.5 Streamlit UI Demo Findings", level=2)
 para(
-    "The strongest signals are Contract_Month-to-month (0.129) and tenure (0.129), followed by TotalCharges "
-    "(0.119) and MonthlyCharges (0.094). Customers on two-year contracts, customers with tech support or "
-    "online security, and customers who pay by electronic check or use fiber optic without support add "
-    "further signal. This matches the project brief and the literature: short tenure, month-to-month "
-    "contracts and high charges without support are the main churn indicators. These are associations "
-    "learned from historical data, not proof of causation."
+    "The app was launched locally with streamlit run app.py and served at "
+    "http://127.0.0.1:8501. It loads model.pkl directly, so it starts without retraining. The "
+    "input area is split into 'Account & contract', 'Internet, support & add-on services' and a "
+    "collapsed 'Customer details' section. The sidebar holds the demo-profile selector and the "
+    "decision-threshold slider (default = the tuned threshold saved in model.pkl)."
+)
+para(
+    "After pressing 'Predict churn risk', the app shows a coloured badge, the exact churn "
+    "probability percentage, the stay probability, a progress bar and a short recommended "
+    "retention action. The two ready-to-test demo profiles gave these results:"
+)
+bullet(
+    "Demo 1 - High-risk (new customer, 2 months, month-to-month contract, $95/month, fiber "
+    "optic, no tech support, electronic check): churn probability [INSERT HIGH-RISK PROBABILITY]. "
+    "The app shows the red 'Churn Risk' badge and advises high-risk action: call the customer "
+    "within 24-48 hours, offer a targeted discount or contract upgrade, and check open service "
+    "problems with support."
+)
+bullet(
+    "Demo 2 - Low-risk (loyal customer, 48 months, two-year contract, $45/month, DSL, tech "
+    "support and online security enabled): churn probability [INSERT LOW-RISK PROBABILITY]. The "
+    "app shows the green 'Customer Retained' badge and advises no urgent action, with normal "
+    "engagement and loyalty benefits at renewal."
+)
+placeholder_note(
+    "Note: run the two demo profiles in the app on the final build and paste the two "
+    "probabilities shown on screen into the placeholders above."
 )
 
-doc.add_heading("4.4 Live demo profile probabilities", level=2)
+doc.add_heading("4.6 Pilot Survey Insights (n = 13)", level=2)
 para(
-    "The Streamlit app was started locally (python -m streamlit run app.py) and served at "
-    "http://127.0.0.1:8501. The two profiles from the script were evaluated with model.pkl. Fields not "
-    "shown in the preset use the training-data median or mode (for example TotalCharges uses the median "
-    "$1,397.48). The app's default threshold is 0.41, tuned on the validation set."
+    "The primary Google Form pilot survey collected 13 responses. It asked customers about their "
+    "intent to leave in the next 6 months and about what drives that feeling. Table 4 shows the "
+    "churn-intent answers."
 )
 table(
-    ["Profile", "Key inputs", "Churn probability", "Prediction"],
+    ["Churn intent (next 6 months)", "Responses", "Share"],
     [
-        ["High-risk", "Tenure 2 months; Month-to-month; $95/month; TechSupport No; Fiber optic; Electronic check",
-         "70.9%", "LEAVES (churn risk)"],
-        ["Low-risk", "Tenure 48 months; Two-year; $45/month; TechSupport Yes",
-         "20.2%", "STAYS (stable)"],
+        ["No", "9", "69.2%"],
+        ["I am not sure", "4", "30.8%"],
+        ["Yes", "0", "0.0%"],
+        ["Total", "13", "100.0%"],
     ],
-    widths=[0.8, 2.65, 0.95, 1.2],
+    widths=[2.6, 1.2, 1.2],
 )
-para("Table 2. Measured churn probabilities for the two demo profiles.", italic=True, size=9.5).alignment = WD_ALIGN_PARAGRAPH.CENTER
+caption("Table 4. Pilot survey churn-intent answers (primary Google Form survey).")
 para(
-    "The model separates the two profiles clearly: 70.9% versus 20.2%. The presentation script expected "
-    "more than 75% for the high-risk profile and less than 15% for the low-risk profile. The measured "
-    "values differ because (a) the dataset has no support-calls field, so the four support calls in the "
-    "script cannot be entered, and (b) all other fields use dataset defaults. As a check, when TotalCharges "
-    "is set to a value consistent with the profile (2 x $95 = $190), the high-risk probability rises to "
-    "79.3%; for the low-risk profile with 48 x $45 = $2,160 it stays at 20.3%."
+    "Qualitative drivers: the open answers pointed to three recurring themes - poor service, "
+    "better offers and high price. These themes match the churn drivers reported in the "
+    "literature (price sensitivity, service quality and competitive offers) and they are "
+    "consistent with the strongest features of the Telco model (contract type, charges, support "
+    "and internet service)."
+)
+para(
+    "Limitations of the pilot: the sample is small (n = 13) and it contains zero 'Yes' "
+    "responses, so the survey shows no positive churn-intent cases. It therefore cannot support "
+    "a churn-rate estimate, a classifier or a statistical test of the link between mindset and "
+    "leaving. For transparency, the survey is kept strictly separate from model training: "
+    "train.py does not read these responses and they are not stored in model.pkl. It is used "
+    "only as exploratory, qualitative evidence of how customers think, and as a lesson for the "
+    "next survey round (larger sample, balanced intent groups, clearer wording of the intent "
+    "question)."
 )
 
-doc.add_heading("4.5 Limitations", level=2)
-bullet("The model is trained and tested on one historical dataset with a random split. A time-based split "
-       "would better reflect real deployment on future customers.")
-bullet("The dataset has no support-call or ticket history, a signal named in the project brief.")
-bullet("The threshold is tuned on one validation split with a fixed precision floor of 0.50. "
-       "Cross-validation and a cost-based choice of the threshold could make it more robust.")
-bullet("There is no cross-validation and no systematic hyperparameter search yet.")
-bullet("Feature importance shows association, not causation, and does not explain individual predictions.")
-bullet("The business impact (saved revenue minus retention-offer cost) is not yet calculated as a profit "
-       "metric (Verbeke et al., 2012).")
+doc.add_heading("4.7 Limitations", level=2)
+bullet(
+    "The model is trained and tested on one historical dataset with a random split; a "
+    "time-based split would better reflect deployment on future customers."
+)
+bullet(
+    "The Telco data has no support-call or ticket history, so service-experience signals are "
+    "limited to the available service fields."
+)
+bullet(
+    "The primary pilot survey (n = 13) has no 'Yes' responses and is exploratory only; it is "
+    "not used in training."
+)
+bullet(
+    "The threshold is tuned on a single validation slice with a fixed precision floor of 0.50; "
+    "cross-validation and a cost-based threshold could make it more robust."
+)
+bullet(
+    "There is no systematic hyperparameter search yet, and feature importance shows association, "
+    "not causation, and does not explain individual predictions."
+)
+bullet(
+    "Business impact (saved revenue minus retention-offer cost) is not yet calculated as a "
+    "profit metric (Verbeke et al., 2012)."
+)
 
 # ------------------------------------------------------------------ 5. CONCLUSION
-doc.add_heading("5. Conclusion and Future Work", level=1)
+doc.add_heading("5. Conclusion & Future Work", level=1)
 para(
-    "This project built an end-to-end churn prediction system with preprocessing, three compared models, "
-    "validation-tuned threshold, a saved model artifact and a Streamlit interface. On the 1,409-customer "
-    "test set, the selected Random Forest at the tuned threshold of 0.41 achieved accuracy 0.735, precision "
-    "0.500, recall 0.818, F1-score (CF1) 0.621 and ROC-AUC 0.837, and it separated the two demo profiles "
-    "(70.9% churn risk versus 20.2%). Future work will add "
-    "service-interaction data such as support-call counts, tune hyperparameters with Optuna and tune the "
-    "threshold with cross-validation for profit, and use SHAP to explain individual predictions. "
-    "The next steps also include time-based validation, deployment behind a REST API with Docker, "
-    "monitoring for data drift and model performance, and a controlled retention pilot to measure real "
-    "uplift and profit."
+    "This project delivered an end-to-end churn prediction system: a reproducible training "
+    "pipeline that cleans the IBM Telco data, compares Logistic Regression, Random Forest and "
+    "XGBoost, tunes the decision threshold on validation data and saves the best pipeline as "
+    "model.pkl, plus a Streamlit app that turns a customer profile into a churn probability, a "
+    "Churn Risk or Customer Retained badge and a recommended retention action. The pipeline also "
+    "writes the presentation plots to plots/ and prints a clean summary table, while the "
+    "13-response pilot survey is kept separate as exploratory evidence of customer mindset. "
+    "Future work will add SHAP explainability for individual predictions and Optuna or "
+    "GridSearchCV hyperparameter tuning, then package the app with Docker and FastAPI for cloud "
+    "deployment with drift monitoring, and collect a larger, balanced primary survey sample "
+    "with enough 'Yes' responses to analyse the links between mindset and churn statistically."
 )
 
 # ------------------------------------------------------------------ REFERENCES
-doc.add_heading("6. References", level=1)
+doc.add_heading("References", level=1)
 refs = [
     "Akiba, T., Sano, S., Yanase, T., Ohta, T., & Koyama, M. (2019). Optuna: A Next-generation "
     "Hyperparameter Optimization Framework. Proceedings of KDD 2019.",
@@ -447,16 +647,18 @@ for ref in refs:
         run.font.size = Pt(9.5)
 
 # ------------------------------------------------------------------ APPENDIX
-doc.add_heading("7. Appendix: How to Run the Project", level=1)
-for cmd in [
-    "Install packages: pip install -r requirements.txt python-docx",
-    "Train and save the model: python train.py --data WA_Fn-UseC_-Telco-Customer-Churn.csv",
-    "Optional SMOTE run: python train.py --data WA_Fn-UseC_-Telco-Customer-Churn.csv --imbalance smote",
-    "Generate plots and demo probabilities: python evaluate.py --data WA_Fn-UseC_-Telco-Customer-Churn.csv",
-    "Rebuild this report: python make_report.py",
-    "Start the app: streamlit run app.py  (then open http://127.0.0.1:8501)",
-]:
-    bullet(cmd)
+doc.add_heading("Appendix: How to Run the Project", level=1)
+bullet("Install dependencies: pip install -r requirements.txt")
+bullet(
+    "Dataset: WA_Fn-UseC_-Telco-Customer-Churn.csv (IBM Telco). If it is missing, train.py "
+    "prints this fallback command: curl -L -o WA_Fn-UseC_-Telco-Customer-Churn.csv "
+    "https://raw.githubusercontent.com/IBM/telco-customer-churn-on-icp4d/master/data/Telco-Customer-Churn.csv"
+)
+bullet("Train, compare, plot and save the model: python train.py")
+bullet("Optional: refresh results.txt: python evaluate.py")
+bullet("Start the app: streamlit run app.py (then open http://127.0.0.1:8501)")
+bullet("Summarize the primary pilot survey (not used in training): python pilot_survey_summary.py")
+bullet("Rebuild this report: python make_report.py")
 
 doc.core_properties.title = "Customer Churn Prediction - Project Report"
 doc.core_properties.subject = "Machine Learning Project"
